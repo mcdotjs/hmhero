@@ -1,3 +1,5 @@
+#include "handmade.h"
+
 #include <dsound.h>
 #include <libloaderapi.h>
 #include <math.h>
@@ -15,33 +17,33 @@
 
 #define Pi32 3.14159265359f
 // typedef unsigned char uint8; or use cstdint || stdint.h
-typedef uint8_t uint8;
+typedef uint8_t  uint8;
 typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef uint64_t uint64;
-typedef int8_t int8;
-typedef int16_t int16;
-typedef int32_t int32;
-typedef int64_t int64;
+typedef int8_t   int8;
+typedef int16_t  int16;
+typedef int32_t  int32;
+typedef int64_t  int64;
 
 typedef int32 bool32;
 
-typedef float real32;
+typedef float  real32;
 typedef double real64;
 
 // NOTE: pixels are always 32-bits wide, little endian 0x xx RR GG BB
 // memory ordered BB GG RR xx
 struct win32_offscreen_buffer {
     BITMAPINFO Info;
-    void *Memory;
-    int Width;
-    int Height;
-    int Pitch;
+    void *     Memory;
+    int        Width;
+    int        Height;
+    int        Pitch;
 };
 
-global_variable bool32 GlobalRunning;
+global_variable bool32                 GlobalRunning;
 global_variable win32_offscreen_buffer GlobalBackBuffer;
-global_variable LPDIRECTSOUNDBUFFER GlobalSecondaryBuffer;
+global_variable LPDIRECTSOUNDBUFFER    GlobalSecondaryBuffer;
 
 struct win32_window_dimension {
     int Width;
@@ -72,7 +74,8 @@ struct win32_window_dimension {
 // this line ***
 typedef X_INPUT_GET_STATE(x_input_get_state);
 
-X_INPUT_GET_STATE(XInputGetStateStub) {
+X_INPUT_GET_STATE(XInputGetStateStub)
+{
     return ERROR_DEVICE_NOT_CONNECTED;
 }
 
@@ -84,7 +87,8 @@ global_variable x_input_get_state *XInputGetState_ = XInputGetStateStub;
 
 typedef X_INPUT_SET_STATE(x_input_set_state);
 
-X_INPUT_SET_STATE(XInputSetStateStub) {
+X_INPUT_SET_STATE(XInputSetStateStub)
+{
     return ERROR_DEVICE_NOT_CONNECTED;
 }
 
@@ -97,17 +101,19 @@ global_variable x_input_set_state *XInputSetState_ = XInputSetStateStub;
 
 typedef DIRECT_SOUND_CREATE(direct_sound_create);
 
-internal void Win32LoadXInput(void) {
+internal void Win32LoadXInput(void)
+{
     HMODULE XInputLibrary = LoadLibraryA("xinput1_4.dll");
     if (!XInputLibrary) {
         XInputLibrary = LoadLibraryA("xinput9_1_0.dll");
     }
     if (XInputLibrary) {
         XInputGetState = (x_input_get_state *) GetProcAddress(XInputLibrary,
-                                                              "XInputGetState");
+            "XInputGetState");
         XInputSetState = (x_input_set_state *) GetProcAddress(XInputLibrary,
-                                                              "XInputSetState");
-    } else {
+            "XInputSetState");
+    }
+    else {
         // TODO: diagnostics
     }
 }
@@ -122,36 +128,37 @@ internal void Win32LoadXInput(void) {
  *
  *
  * */
-internal void Win32InitDSound(HWND Window,
+internal void Win32InitDSound(HWND  Window,
                               int32 SamplesPerSecond,
-                              int32 BufferSize) {
+                              int32 BufferSize)
+{
     // NOTE: 1. load library
     HMODULE DSoundLibrary = LoadLibraryA("dsound.dll");
     if (DSoundLibrary) {
         // NOTE: 2. get a DirectSound object
         direct_sound_create *DirectSoundCreate =
-                (direct_sound_create *) GetProcAddress(DSoundLibrary,
-                                                       "DirectSoundCreate");
+            (direct_sound_create *) GetProcAddress(DSoundLibrary,
+                                                   "DirectSoundCreate");
         LPDIRECTSOUND DirectSound;
         // NOTE: succeeded is just like ...return ERROR_DEVICE_NOT_CONNECTED; in
         // xinput stuff... some windows magic ...
         if (DirectSoundCreate
             && SUCCEEDED(DirectSoundCreate(0, &DirectSound, 0))) {
-            WAVEFORMATEX WaveFormat = {};
-            WaveFormat.wFormatTag = WAVE_FORMAT_PCM;
-            WaveFormat.nChannels = 2;
+            WAVEFORMATEX WaveFormat   = {};
+            WaveFormat.wFormatTag     = WAVE_FORMAT_PCM;
+            WaveFormat.nChannels      = 2;
             WaveFormat.nSamplesPerSec = SamplesPerSecond;
             WaveFormat.wBitsPerSample = 16; // CD is in 16 bits
-            WaveFormat.nBlockAlign =
-                    (WaveFormat.nChannels * WaveFormat.wBitsPerSample) / 8;
+            WaveFormat.nBlockAlign    =
+                (WaveFormat.nChannels * WaveFormat.wBitsPerSample) / 8;
             WaveFormat.nAvgBytesPerSec =
-                    WaveFormat.nSamplesPerSec * WaveFormat.nBlockAlign;
+                WaveFormat.nSamplesPerSec * WaveFormat.nBlockAlign;
             WaveFormat.cbSize = 0;
             if (SUCCEEDED(
                 DirectSound->SetCooperativeLevel(Window, DSSCL_PRIORITY))) {
                 DSBUFFERDESC BufferDescription = {};
-                BufferDescription.dwFlags = DSBCAPS_PRIMARYBUFFER;
-                BufferDescription.dwSize = sizeof(BufferDescription);
+                BufferDescription.dwFlags      = DSBCAPS_PRIMARYBUFFER;
+                BufferDescription.dwSize       = sizeof(BufferDescription);
 
                 // NOTE: 3. create primary buffer
                 // this is not use as buffer
@@ -163,49 +170,58 @@ internal void Win32InitDSound(HWND Window,
                     HRESULT Error = PrimaryBuffer->SetFormat(&WaveFormat);
                     if (SUCCEEDED(Error)) {
                         OutputDebugStringA("PrimaryBuffer format was set.\n");
-                    } else {
+                    }
+                    else {
                         // TODO: diagnostics
                     }
-                } else {
+                }
+                else {
                     // TODO: diagnostics
                 }
-            } else {
+            }
+            else {
                 // TODO: diagnostics
             }
             // NOTE: 3. create secondary buffer
-            DSBUFFERDESC BufferDescription = {};
-            BufferDescription.dwSize = sizeof(BufferDescription);
-            BufferDescription.dwFlags = 0;
+            DSBUFFERDESC BufferDescription  = {};
+            BufferDescription.dwSize        = sizeof(BufferDescription);
+            BufferDescription.dwFlags       = 0;
             BufferDescription.dwBufferBytes = BufferSize;
-            BufferDescription.lpwfxFormat = &WaveFormat;
-            HRESULT Error = DirectSound->CreateSoundBuffer(
-                &BufferDescription, &GlobalSecondaryBuffer, 0);
+            BufferDescription.lpwfxFormat   = &WaveFormat;
+            HRESULT Error                   = DirectSound->CreateSoundBuffer(
+                &BufferDescription,
+                &GlobalSecondaryBuffer,
+                0);
             if (SUCCEEDED(Error)) {
                 OutputDebugStringA("SecondaryBuffer was created.\n");
                 // NOTE: 4. start it playing DELLLLLEETED
-            } else {
+            }
+            else {
                 // TODO: diagnostics
             }
-        } else {
+        }
+        else {
             // TODO: diagnostics
         }
     }
 };
 
-internal win32_window_dimension Win32GetWindowDimension(HWND Window) {
+internal win32_window_dimension Win32GetWindowDimension(HWND Window)
+{
     win32_window_dimension Result;
-    RECT WindowRect;
+    RECT                   WindowRect;
 
     GetClientRect(Window, &WindowRect);
-    Result.Width = WindowRect.right - WindowRect.left;
+    Result.Width  = WindowRect.right - WindowRect.left;
     Result.Height = WindowRect.bottom - WindowRect.top;
 
     return Result;
 };
 
 internal void RenderWeirdGradient(win32_offscreen_buffer *Buffer,
-                                  int XOffset,
-                                  int YOffset) {
+                                  int                     XOffset,
+                                  int                     YOffset)
+{
     int Width = Buffer->Width;
     // NOTE: we need it for shifting byte by byte
     // because C it multiply by size of thing being pointed to
@@ -215,9 +231,9 @@ internal void RenderWeirdGradient(win32_offscreen_buffer *Buffer,
         uint32 *Pixel = (uint32 *) Row; // get the pixel of the row
         for (int X = 0; X < Buffer->Width; ++X) {
             // xx RR GG BB xx RR GG BB
-            uint8 Blue = (uint8) (X + XOffset);
+            uint8 Blue  = (uint8) (X + XOffset);
             uint8 Green = (uint8) (Y + YOffset);
-            *Pixel++ = ((Blue << 8) | Green);
+            *Pixel++    = ((Blue << 8) | Green);
             // NOTE: *Pixel = *Pixel + 1*sizeof(uint32) // a that is 4
 
             // Playing
@@ -234,8 +250,9 @@ internal void RenderWeirdGradient(win32_offscreen_buffer *Buffer,
 }
 
 internal void Win32ResizeDIBSection(win32_offscreen_buffer *Buffer,
-                                    int Width,
-                                    int Height) {
+                                    int                     Width,
+                                    int                     Height)
+{
     if (Buffer->Memory) {
         // NOTE: when debugging use VirtualProtect with NO_ACCESS
         // then if buggy code want to touch that memory, you will see it
@@ -243,9 +260,9 @@ internal void Win32ResizeDIBSection(win32_offscreen_buffer *Buffer,
     }
 
     Buffer->Height = Height;
-    Buffer->Width = Width;
+    Buffer->Width  = Width;
 
-    Buffer->Info.bmiHeader.biSize = sizeof(Buffer->Info.bmiHeader);
+    Buffer->Info.bmiHeader.biSize  = sizeof(Buffer->Info.bmiHeader);
     Buffer->Info.bmiHeader.biWidth = Buffer->Width;
 
     // NOTE: when biHeight is negative, this is clue to Windows to treat
@@ -259,15 +276,19 @@ internal void Win32ResizeDIBSection(win32_offscreen_buffer *Buffer,
     int BitesPerPixel = 4;
     int BitmapMemorySize = (Buffer->Width * Buffer->Height) * BitesPerPixel;
     Buffer->Memory = VirtualAlloc(
-        0, BitmapMemorySize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        0,
+        BitmapMemorySize,
+        MEM_RESERVE | MEM_COMMIT,
+        PAGE_READWRITE);
 
     Buffer->Pitch = Buffer->Width * BitesPerPixel;
 }
 
-internal void Win32DisplayBufferInWindow(HDC DeviceContext,
-                                         int WindowWidth,
-                                         int WindowHeight,
-                                         win32_offscreen_buffer *Buffer) {
+internal void Win32DisplayBufferInWindow(HDC                     DeviceContext,
+                                         int                     WindowWidth,
+                                         int                     WindowHeight,
+                                         win32_offscreen_buffer *Buffer)
+{
     /*
      * NOTE:
      * we have 2D bitmap, but 1D representation of it
@@ -299,136 +320,148 @@ internal void Win32DisplayBufferInWindow(HDC DeviceContext,
 }
 
 struct win32_sound_output {
-    int SamplesPerSecond;
-    int ToneHz;
+    int    SamplesPerSecond;
+    int    ToneHz;
     uint32 RunningSampleIndex;
-    int WavePeriod;
-    int BytesPerSample;
-    int SecondaryBufferSize;
-    int16 ToneVolume;
+    int    WavePeriod;
+    int    BytesPerSample;
+    int    SecondaryBufferSize;
+    int16  ToneVolume;
     real32 tSine;
-    int LatencySampleCount;
+    int    LatencySampleCount;
 };
 
 win32_sound_output SoundOutput = {};
 
-internal LRESULT CALLBACK Win32MainWindowCallback(HWND Window,
-                                                  UINT Message,
+internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
+                                                  UINT   Message,
                                                   WPARAM WParam,
                                                   LPARAM LParam
-) {
+    )
+{
     LRESULT Result = 0;
 
     switch (Message) {
-        // case WM_SIZE: {
-        // } break;
+    // case WM_SIZE: {
+    // } break;
 
-        case WM_DESTROY: {
-            // TODO: handle this with message to user
-            OutputDebugStringA("WM_DESTROY");
-        }
-        break;
+    case WM_DESTROY: {
+        // TODO: handle this with message to user
+        OutputDebugStringA("WM_DESTROY");
+    }
+    break;
 
-        case WM_CLOSE: {
-            GlobalRunning = false;
-            // TODO: handle this with error - recreate window?
-            OutputDebugStringA("WM_CLOSE");
-        }
-        break;
+    case WM_CLOSE: {
+        GlobalRunning = false;
+        // TODO: handle this with error - recreate window?
+        OutputDebugStringA("WM_CLOSE");
+    }
+    break;
 
-        case WM_ACTIVATEAPP: {
-            OutputDebugStringA("WM_ACTIVATEAPP");
-        }
-        break;
-        // NOTE: later
-        // case WM_SETCURSOR: {
-        //     SetCursor(0);
-        // } break;
+    case WM_ACTIVATEAPP: {
+        OutputDebugStringA("WM_ACTIVATEAPP");
+    }
+    break;
+    // NOTE: later
+    // case WM_SETCURSOR: {
+    //     SetCursor(0);
+    // } break;
 
-        case WM_SYSKEYDOWN:
-        case WM_SYSKEYUP:
-        case WM_KEYDOWN:
-        case WM_KEYUP: {
-            uint32 VKCode = WParam;
-            // NOTE:
-            // https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-syskeydown
-            //  I am not gona get 0 or 1, Im gettin 0 or bit 30
-            bool32 WasDown = ((LParam & (1 << 30)) != 0);
-            bool32 IsDown = ((LParam & (1 << 31)) == 0);
-            if (WasDown != IsDown) {
-                if (VKCode == VK_UP) {
-                    OutputDebugStringA("up\n");
-                } else if (VKCode == VK_DOWN) {
-                    OutputDebugStringA("down\n");
-                } else if (VKCode == VK_RIGHT) {
-                    OutputDebugStringA("right\n");
-                } else if (VKCode == VK_LEFT) {
-                    OutputDebugStringA("left\n");
-                } else if (VKCode == VK_ESCAPE) {
-                    OutputDebugStringA("esc: ");
-                    if (IsDown) {
-                        OutputDebugStringA("is down");
-                    }
-
-                    if (WasDown) {
-                        OutputDebugStringA("was down");
-                    }
-                    GlobalRunning = false;
-                    OutputDebugStringA("esc\n");
-                } else if (VKCode == VK_SPACE) {
-                    //NOTE: this is not good to do
-                    SoundOutput.ToneHz = 512;
-                    SoundOutput.WavePeriod =
-                            SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
-                    OutputDebugStringA("space\n");
-                } else if (VKCode == 'A') {
-                    OutputDebugStringA("a\n");
-                } else if (VKCode == 'W') {
-                    OutputDebugStringA("w\n");
-                } else if (VKCode == 'S') {
-                    SoundOutput.ToneHz = 256;
-                    SoundOutput.WavePeriod =
-                            SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
-                    OutputDebugStringA("s\n");
-                } else if (VKCode == 'D') {
-                    OutputDebugStringA("d\n");
-                } else if (VKCode == 'F') {
-                    OutputDebugStringA("f\n");
+    case WM_SYSKEYDOWN:
+    case WM_SYSKEYUP:
+    case WM_KEYDOWN:
+    case WM_KEYUP: {
+        uint32 VKCode = WParam;
+        // NOTE:
+        // https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-syskeydown
+        //  I am not gona get 0 or 1, Im gettin 0 or bit 30
+        bool32 WasDown = ((LParam & (1 << 30)) != 0);
+        bool32 IsDown  = ((LParam & (1 << 31)) == 0);
+        if (WasDown != IsDown) {
+            if (VKCode == VK_UP) {
+                OutputDebugStringA("up\n");
+            }
+            else if (VKCode == VK_DOWN) {
+                OutputDebugStringA("down\n");
+            }
+            else if (VKCode == VK_RIGHT) {
+                OutputDebugStringA("right\n");
+            }
+            else if (VKCode == VK_LEFT) {
+                OutputDebugStringA("left\n");
+            }
+            else if (VKCode == VK_ESCAPE) {
+                OutputDebugStringA("esc: ");
+                if (IsDown) {
+                    OutputDebugStringA("is down");
                 }
-            }
-            bool32 AltKeyWasDown = (LParam & (1 << 29));
-            if ((VKCode == VK_F4) && AltKeyWasDown) {
+
+                if (WasDown) {
+                    OutputDebugStringA("was down");
+                }
                 GlobalRunning = false;
+                OutputDebugStringA("esc\n");
+            }
+            else if (VKCode == VK_SPACE) {
+                //NOTE: this is not good to do
+                SoundOutput.ToneHz     = 512;
+                SoundOutput.WavePeriod =
+                    SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
+                OutputDebugStringA("space\n");
+            }
+            else if (VKCode == 'A') {
+                OutputDebugStringA("a\n");
+            }
+            else if (VKCode == 'W') {
+                OutputDebugStringA("w\n");
+            }
+            else if (VKCode == 'S') {
+                SoundOutput.ToneHz     = 256;
+                SoundOutput.WavePeriod =
+                    SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
+                OutputDebugStringA("s\n");
+            }
+            else if (VKCode == 'D') {
+                OutputDebugStringA("d\n");
+            }
+            else if (VKCode == 'F') {
+                OutputDebugStringA("f\n");
             }
         }
-        break;
-
-        case WM_PAINT: {
-            PAINTSTRUCT PaintStruct;
-
-            HDC DeviceContext = BeginPaint(Window, &PaintStruct);
-
-            win32_window_dimension Dimension = Win32GetWindowDimension(Window);
-            Win32DisplayBufferInWindow(DeviceContext,
-                                       Dimension.Width,
-                                       Dimension.Height,
-                                       &GlobalBackBuffer);
-            // NOTE: povies windowsu ze vsetko co mal namalovat namaloval... all
-            // was done
-            EndPaint(Window, &PaintStruct);
+        bool32 AltKeyWasDown = (LParam & (1 << 29));
+        if ((VKCode == VK_F4) && AltKeyWasDown) {
+            GlobalRunning = false;
         }
-        default: {
-            Result = DefWindowProc(Window, Message, WParam, LParam);
-        }
-        break;
+    }
+    break;
+
+    case WM_PAINT: {
+        PAINTSTRUCT PaintStruct;
+
+        HDC DeviceContext = BeginPaint(Window, &PaintStruct);
+
+        win32_window_dimension Dimension = Win32GetWindowDimension(Window);
+        Win32DisplayBufferInWindow(DeviceContext,
+                                   Dimension.Width,
+                                   Dimension.Height,
+                                   &GlobalBackBuffer);
+        // NOTE: povies windowsu ze vsetko co mal namalovat namaloval... all
+        // was done
+        EndPaint(Window, &PaintStruct);
+    }
+    default: {
+        Result = DefWindowProc(Window, Message, WParam, LParam);
+    }
+    break;
     }
     return Result;
 }
 
 
 internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
-                                   DWORD BytesToLock,
-                                   DWORD BytesToWrite) {
+                                   DWORD               BytesToLock,
+                                   DWORD               BytesToWrite)
+{
     VOID *Region1;
     DWORD Region1Size;
     VOID *Region2;
@@ -441,11 +474,12 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
         &Region2,
         &Region2Size,
         0))) {
-        DWORD Region1SampleCount = Region1Size / SoundOutput->BytesPerSample;
-        int16 *SampleOut = (int16 *) Region1;
+        DWORD  Region1SampleCount = Region1Size / SoundOutput->BytesPerSample;
+        int16 *SampleOut          = (int16 *) Region1;
         for (DWORD SampleIndex = 0; SampleIndex < Region1SampleCount;
              ++SampleIndex) {
-            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->WavePeriod;
+            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->
+                WavePeriod;
             real32 SineValue = sinf(SoundOutput->tSine);
             //BUG: sound skip
             // real32 t = 2.0f * Pi32 * (real32) SoundOutput->RunningSampleIndex
@@ -453,16 +487,17 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
             // real32 SineValue = sinf(t);
 
             int16 SampleValue = (int16) (SineValue * SoundOutput->ToneVolume);
-            *SampleOut++ = SampleValue;
-            *SampleOut++ = SampleValue;
+            *SampleOut++      = SampleValue;
+            *SampleOut++      = SampleValue;
             ++SoundOutput->RunningSampleIndex;
         }
 
         DWORD Region2SampleCount = Region2Size / SoundOutput->BytesPerSample;
-        SampleOut = (int16 *) Region2;
+        SampleOut                = (int16 *) Region2;
         for (DWORD SampleIndex = 0; SampleIndex < Region2SampleCount;
              ++SampleIndex) {
-            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->WavePeriod;
+            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->
+                WavePeriod;
             real32 SineValue = sinf(SoundOutput->tSine);
             // real32 t = 2.0f * Pi32 * (real32) SoundOutput->RunningSampleIndex
             //            / (real32) SoundOutput->WavePeriod;
@@ -474,14 +509,18 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
             ++SoundOutput->RunningSampleIndex;
         }
         GlobalSecondaryBuffer->Unlock(
-            Region1, Region1Size, Region2, Region2Size);
+            Region1,
+            Region1Size,
+            Region2,
+            Region2Size);
     }
 }
 
 int CALLBACK WinMain(HINSTANCE Instance,
                      HINSTANCE PrevInstance,
-                     PSTR CommandLine,
-                     int ShowCode) {
+                     PSTR      CommandLine,
+                     int       ShowCode)
+{
     LARGE_INTEGER PerformanceFrequency;
     QueryPerformanceFrequency(&PerformanceFrequency);
     int64 PerfCounterFrequency = PerformanceFrequency.QuadPart;
@@ -494,10 +533,9 @@ int CALLBACK WinMain(HINSTANCE Instance,
     WindowClass.style = CS_HREDRAW | CS_VREDRAW
                         | CS_OWNDC; // when resizing window refresh whole
     // window, not just changed parts
-    WindowClass.lpfnWndProc = Win32MainWindowCallback;
-    WindowClass.hInstance = Instance;
+    WindowClass.lpfnWndProc   = Win32MainWindowCallback;
+    WindowClass.hInstance     = Instance;
     WindowClass.lpszClassName = "HandmadeHeroWindowClass";
-
 
     if (RegisterClass(&WindowClass)) {
         HWND Window = CreateWindowExA(0,
@@ -523,20 +561,22 @@ int CALLBACK WinMain(HINSTANCE Instance,
 
             SoundOutput.SamplesPerSecond = 48000;
             // 48? .. 2 seconds ... dont remember Math
-            SoundOutput.ToneHz = 256;
+            SoundOutput.ToneHz     = 256;
             SoundOutput.ToneVolume = 1000;
             SoundOutput.WavePeriod =
-                    SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
-            SoundOutput.BytesPerSample = sizeof(int16) * 2;
+                SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
+            SoundOutput.BytesPerSample      = sizeof(int16) * 2;
             SoundOutput.SecondaryBufferSize =
-                    SoundOutput.SamplesPerSecond * SoundOutput.BytesPerSample;
+                SoundOutput.SamplesPerSecond * SoundOutput.BytesPerSample;
             SoundOutput.LatencySampleCount = SoundOutput.SamplesPerSecond / 15;
             Win32InitDSound(Window,
                             SoundOutput.SamplesPerSecond,
                             SoundOutput.SecondaryBufferSize
-            );
+                );
             Win32FillSoundBuffer(
-                &SoundOutput, 0, SoundOutput.LatencySampleCount * SoundOutput.BytesPerSample);
+                &SoundOutput,
+                0,
+                SoundOutput.LatencySampleCount * SoundOutput.BytesPerSample);
             GlobalSecondaryBuffer->Play(0, 0, DSBPLAY_LOOPING);
             // NOTE: (context1) this is usually not alloved by windows
             // unless you asked specifically for it
@@ -576,16 +616,18 @@ int CALLBACK WinMain(HINSTANCE Instance,
                         // NOTE: this controller is plugedin
                         XINPUT_GAMEPAD *Pad = &ControllerState.Gamepad;
                         bool32 Up = (Pad->wButtons & XINPUT_GAMEPAD_DPAD_UP);
-                        bool32 Down = (Pad->wButtons & XINPUT_GAMEPAD_DPAD_DOWN);
-                        bool32 Left = (Pad->wButtons & XINPUT_GAMEPAD_DPAD_LEFT);
+                        bool32 Down = (
+                            Pad->wButtons & XINPUT_GAMEPAD_DPAD_DOWN);
+                        bool32 Left = (
+                            Pad->wButtons & XINPUT_GAMEPAD_DPAD_LEFT);
                         bool32 Right =
-                                (Pad->wButtons & XINPUT_GAMEPAD_DPAD_RIGHT);
+                            (Pad->wButtons & XINPUT_GAMEPAD_DPAD_RIGHT);
                         bool32 Start = (Pad->wButtons & XINPUT_GAMEPAD_START);
                         bool32 Back = (Pad->wButtons & XINPUT_GAMEPAD_BACK);
                         bool32 LeftShoulder =
-                                (Pad->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER);
+                            (Pad->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER);
                         bool32 RithtShoulder =
-                                (Pad->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER);
+                            (Pad->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER);
                         bool32 AButton = (Pad->wButtons & XINPUT_GAMEPAD_A);
                         bool32 BButton = (Pad->wButtons & XINPUT_GAMEPAD_B);
                         bool32 XButton = (Pad->wButtons & XINPUT_GAMEPAD_X);
@@ -601,13 +643,15 @@ int CALLBACK WinMain(HINSTANCE Instance,
                         XOffset += StickX / 4096;
                         YOffset += StickY / 4096;
 
-                        SoundOutput.ToneHz = 512 + (int) (256.0f * ((real32) StickX / 30000.0f));
+                        SoundOutput.ToneHz =
+                            512 + (int) (256.0f * ((real32) StickX / 30000.0f));
                         SoundOutput.WavePeriod =
-                                SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
+                            SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
                         if (AButton) {
                             ++YOffset;
                         }
-                    } else {
+                    }
+                    else {
                         // NOTE: any other error... this controller is not
                         // available
                     }
@@ -618,6 +662,7 @@ int CALLBACK WinMain(HINSTANCE Instance,
                 Vib.wLeftMotorSpeed = 60000;
                 XInputSetState(0, &Vib);
 
+                GameUpdateAndRender();
                 // NOTE: (context2)  and you have to instatianed context in
                 // every loop HDC DeviceContext = GetDC(Window);
                 RenderWeirdGradient(&GlobalBackBuffer, XOffset, YOffset);
@@ -632,25 +677,29 @@ int CALLBACK WinMain(HINSTANCE Instance,
                                         % SoundOutput.SecondaryBufferSize;
 
                     //we want to be a 15 ctinu secundy of a second ahead
-                    DWORD TargetCursor = (PlayCursor + (SoundOutput.LatencySampleCount * SoundOutput.BytesPerSample)) %
-                                         SoundOutput.SecondaryBufferSize;
+                    DWORD TargetCursor =
+                        (PlayCursor + (
+                             SoundOutput.LatencySampleCount * SoundOutput.
+                             BytesPerSample)) %
+                        SoundOutput.SecondaryBufferSize;
                     DWORD BytesToWrite;
 
-                    // TODO: we want to use a lower latency offset from the
-                    // playdcursor, when we actually start having sound effects
                     if (BytesToLock > TargetCursor) {
                         BytesToWrite =
-                                SoundOutput.SecondaryBufferSize - BytesToLock;
+                            SoundOutput.SecondaryBufferSize - BytesToLock;
                         BytesToWrite += TargetCursor;
-                    } else {
+                    }
+                    else {
                         BytesToWrite = TargetCursor - BytesToLock;
                     }
                     Win32FillSoundBuffer(
-                        &SoundOutput, BytesToLock, BytesToWrite);
+                        &SoundOutput,
+                        BytesToLock,
+                        BytesToWrite);
                 }
 
                 win32_window_dimension Dimension =
-                        Win32GetWindowDimension(Window);
+                    Win32GetWindowDimension(Window);
                 Win32DisplayBufferInWindow(DeviceContext,
                                            Dimension.Width,
                                            Dimension.Height,
@@ -661,25 +710,34 @@ int CALLBACK WinMain(HINSTANCE Instance,
 
                 uint64 EndCycleCount = __rdtsc();
 
-
                 LARGE_INTEGER EndCounter;
                 QueryPerformanceCounter(&EndCounter);
 
-                uint64 CyclesElapsed = EndCycleCount - LastCycleCount;
-                int64 CounterElapsed = EndCounter.QuadPart - LastCounter.QuadPart;
-                int32 MSPerFrame = (int32) ((1000 * CounterElapsed) / PerfCounterFrequency);
-                int32 FPS = PerfCounterFrequency / CounterElapsed;
+                uint64 CyclesElapsed  = EndCycleCount - LastCycleCount;
+                int64  CounterElapsed =
+                    EndCounter.QuadPart - LastCounter.QuadPart;
+                int32 MSPerFrame = (int32) (
+                    (1000 * CounterElapsed) / PerfCounterFrequency);
+                int32 FPS  = PerfCounterFrequency / CounterElapsed;
                 int32 MCPF = (int32) (CyclesElapsed / (1000 * 1000));
-                char Buffer[256];
-                wsprintf(Buffer, "Miliseconds pre frame: %dms/f, fps: %df/s, megacycles: %dmc/f\n", MSPerFrame, FPS, MCPF);
+#if 0
+                char Buffer[ 256 ];
+                wsprintf(Buffer,
+                         "Miliseconds pre frame: %dms/f, fps: %df/s, megacycles: %dmc/f\n",
+                         MSPerFrame,
+                         FPS,
+                         MCPF);
                 OutputDebugStringA(Buffer);
-                LastCounter = EndCounter;
+#endif
+                LastCounter    = EndCounter;
                 LastCycleCount = EndCycleCount;
             }
-        } else {
+        }
+        else {
             // TODO: logging
         }
-    } else {
+    }
+    else {
         // TODO: logging?
     }
     return 0;
