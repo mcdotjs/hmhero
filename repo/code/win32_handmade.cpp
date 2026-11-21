@@ -1,5 +1,3 @@
-#include "handmade.h"
-
 #include <dsound.h>
 #include <libloaderapi.h>
 #include <math.h>
@@ -11,31 +9,13 @@
 #include <winerror.h>
 #include <xinput.h>
 
-#define internal static
-#define local_persist static // locally scoped, but persisting
-#define global_variable static
-
-#define Pi32 3.14159265359f
-// typedef unsigned char uint8; or use cstdint || stdint.h
-typedef uint8_t  uint8;
-typedef uint16_t uint16;
-typedef uint32_t uint32;
-typedef uint64_t uint64;
-typedef int8_t   int8;
-typedef int16_t  int16;
-typedef int32_t  int32;
-typedef int64_t  int64;
-
-typedef int32 bool32;
-
-typedef float  real32;
-typedef double real64;
+#include "handmade.cpp"
 
 // NOTE: pixels are always 32-bits wide, little endian 0x xx RR GG BB
 // memory ordered BB GG RR xx
 struct win32_offscreen_buffer {
     BITMAPINFO Info;
-    void *     Memory;
+    void      *Memory;
     int        Width;
     int        Height;
     int        Pitch;
@@ -109,9 +89,9 @@ internal void Win32LoadXInput(void)
     }
     if (XInputLibrary) {
         XInputGetState = (x_input_get_state *) GetProcAddress(XInputLibrary,
-            "XInputGetState");
+                                                              "XInputGetState");
         XInputSetState = (x_input_set_state *) GetProcAddress(XInputLibrary,
-            "XInputSetState");
+                                                              "XInputSetState");
     }
     else {
         // TODO: diagnostics
@@ -149,13 +129,13 @@ internal void Win32InitDSound(HWND  Window,
             WaveFormat.nChannels      = 2;
             WaveFormat.nSamplesPerSec = SamplesPerSecond;
             WaveFormat.wBitsPerSample = 16; // CD is in 16 bits
-            WaveFormat.nBlockAlign    =
+            WaveFormat.nBlockAlign =
                 (WaveFormat.nChannels * WaveFormat.wBitsPerSample) / 8;
             WaveFormat.nAvgBytesPerSec =
                 WaveFormat.nSamplesPerSec * WaveFormat.nBlockAlign;
             WaveFormat.cbSize = 0;
             if (SUCCEEDED(
-                DirectSound->SetCooperativeLevel(Window, DSSCL_PRIORITY))) {
+                    DirectSound->SetCooperativeLevel(Window, DSSCL_PRIORITY))) {
                 DSBUFFERDESC BufferDescription = {};
                 BufferDescription.dwFlags      = DSBCAPS_PRIMARYBUFFER;
                 BufferDescription.dwSize       = sizeof(BufferDescription);
@@ -166,7 +146,7 @@ internal void Win32InitDSound(HWND  Window,
                 // legacy basically
                 LPDIRECTSOUNDBUFFER PrimaryBuffer;
                 if (SUCCEEDED(DirectSound->CreateSoundBuffer(
-                    &BufferDescription, &PrimaryBuffer, 0))) {
+                        &BufferDescription, &PrimaryBuffer, 0))) {
                     HRESULT Error = PrimaryBuffer->SetFormat(&WaveFormat);
                     if (SUCCEEDED(Error)) {
                         OutputDebugStringA("PrimaryBuffer format was set.\n");
@@ -189,9 +169,7 @@ internal void Win32InitDSound(HWND  Window,
             BufferDescription.dwBufferBytes = BufferSize;
             BufferDescription.lpwfxFormat   = &WaveFormat;
             HRESULT Error                   = DirectSound->CreateSoundBuffer(
-                &BufferDescription,
-                &GlobalSecondaryBuffer,
-                0);
+                &BufferDescription, &GlobalSecondaryBuffer, 0);
             if (SUCCEEDED(Error)) {
                 OutputDebugStringA("SecondaryBuffer was created.\n");
                 // NOTE: 4. start it playing DELLLLLEETED
@@ -218,37 +196,6 @@ internal win32_window_dimension Win32GetWindowDimension(HWND Window)
     return Result;
 };
 
-internal void RenderWeirdGradient(win32_offscreen_buffer *Buffer,
-                                  int                     XOffset,
-                                  int                     YOffset)
-{
-    int Width = Buffer->Width;
-    // NOTE: we need it for shifting byte by byte
-    // because C it multiply by size of thing being pointed to
-    // (if uint16...it will be moved by two )
-    uint8 *Row = (uint8 *) Buffer->Memory; // get the row
-    for (int Y = 0; Y < Buffer->Height; ++Y) {
-        uint32 *Pixel = (uint32 *) Row; // get the pixel of the row
-        for (int X = 0; X < Buffer->Width; ++X) {
-            // xx RR GG BB xx RR GG BB
-            uint8 Blue  = (uint8) (X + XOffset);
-            uint8 Green = (uint8) (Y + YOffset);
-            *Pixel++    = ((Blue << 8) | Green);
-            // NOTE: *Pixel = *Pixel + 1*sizeof(uint32) // a that is 4
-
-            // Playing
-            // uint8 Blue  = X;
-            // uint8 Green = Y;
-            // uint8 Red   = 255;
-            // *Pixel++    = ((X + Y) << 16) * XOffset;
-        }
-        // row is in bytes, Pitch is in bytes ... not in uint8
-        Row += Buffer->Pitch;
-        // OR
-        // Row = (uint8 *) Pixel;
-    }
-}
-
 internal void Win32ResizeDIBSection(win32_offscreen_buffer *Buffer,
                                     int                     Width,
                                     int                     Height)
@@ -269,17 +216,14 @@ internal void Win32ResizeDIBSection(win32_offscreen_buffer *Buffer,
     // this bitmap
     //  as top-down ... meannig that first three bytes are RGB of top left
     //  pixel
-    Buffer->Info.bmiHeader.biHeight = -Buffer->Height;
-    Buffer->Info.bmiHeader.biPlanes = 1;
-    Buffer->Info.bmiHeader.biBitCount = 32;
+    Buffer->Info.bmiHeader.biHeight      = -Buffer->Height;
+    Buffer->Info.bmiHeader.biPlanes      = 1;
+    Buffer->Info.bmiHeader.biBitCount    = 32;
     Buffer->Info.bmiHeader.biCompression = BI_RGB;
-    int BitesPerPixel = 4;
+    int BitesPerPixel                    = 4;
     int BitmapMemorySize = (Buffer->Width * Buffer->Height) * BitesPerPixel;
-    Buffer->Memory = VirtualAlloc(
-        0,
-        BitmapMemorySize,
-        MEM_RESERVE | MEM_COMMIT,
-        PAGE_READWRITE);
+    Buffer->Memory       = VirtualAlloc(
+        0, BitmapMemorySize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 
     Buffer->Pitch = Buffer->Width * BitesPerPixel;
 }
@@ -336,36 +280,32 @@ win32_sound_output SoundOutput = {};
 internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
                                                   UINT   Message,
                                                   WPARAM WParam,
-                                                  LPARAM LParam
-    )
+                                                  LPARAM LParam)
 {
     LRESULT Result = 0;
 
     switch (Message) {
-    // case WM_SIZE: {
-    // } break;
+        // case WM_SIZE: {
+        // } break;
 
     case WM_DESTROY: {
         // TODO: handle this with message to user
         OutputDebugStringA("WM_DESTROY");
-    }
-    break;
+    } break;
 
     case WM_CLOSE: {
         GlobalRunning = false;
         // TODO: handle this with error - recreate window?
         OutputDebugStringA("WM_CLOSE");
-    }
-    break;
+    } break;
 
     case WM_ACTIVATEAPP: {
         OutputDebugStringA("WM_ACTIVATEAPP");
-    }
-    break;
-    // NOTE: later
-    // case WM_SETCURSOR: {
-    //     SetCursor(0);
-    // } break;
+    } break;
+        // NOTE: later
+        // case WM_SETCURSOR: {
+        //     SetCursor(0);
+        // } break;
 
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP:
@@ -403,8 +343,8 @@ internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
                 OutputDebugStringA("esc\n");
             }
             else if (VKCode == VK_SPACE) {
-                //NOTE: this is not good to do
-                SoundOutput.ToneHz     = 512;
+                // NOTE: this is not good to do
+                SoundOutput.ToneHz = 512;
                 SoundOutput.WavePeriod =
                     SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
                 OutputDebugStringA("space\n");
@@ -416,7 +356,7 @@ internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
                 OutputDebugStringA("w\n");
             }
             else if (VKCode == 'S') {
-                SoundOutput.ToneHz     = 256;
+                SoundOutput.ToneHz = 256;
                 SoundOutput.WavePeriod =
                     SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
                 OutputDebugStringA("s\n");
@@ -432,8 +372,7 @@ internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
         if ((VKCode == VK_F4) && AltKeyWasDown) {
             GlobalRunning = false;
         }
-    }
-    break;
+    } break;
 
     case WM_PAINT: {
         PAINTSTRUCT PaintStruct;
@@ -451,12 +390,10 @@ internal LRESULT CALLBACK Win32MainWindowCallback(HWND   Window,
     }
     default: {
         Result = DefWindowProc(Window, Message, WParam, LParam);
-    }
-    break;
+    } break;
     }
     return Result;
 }
-
 
 internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
                                    DWORD               BytesToLock,
@@ -468,23 +405,24 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
     DWORD Region2Size;
 
     if (SUCCEEDED(GlobalSecondaryBuffer->Lock(BytesToLock,
-        BytesToWrite,
-        &Region1,
-        &Region1Size,
-        &Region2,
-        &Region2Size,
-        0))) {
+                                              BytesToWrite,
+                                              &Region1,
+                                              &Region1Size,
+                                              &Region2,
+                                              &Region2Size,
+                                              0))) {
         DWORD  Region1SampleCount = Region1Size / SoundOutput->BytesPerSample;
         int16 *SampleOut          = (int16 *) Region1;
         for (DWORD SampleIndex = 0; SampleIndex < Region1SampleCount;
              ++SampleIndex) {
-            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->
-                WavePeriod;
+            SoundOutput->tSine +=
+                2.0f * Pi32 * 1.0f / (real32) SoundOutput->WavePeriod;
             real32 SineValue = sinf(SoundOutput->tSine);
-            //BUG: sound skip
-            // real32 t = 2.0f * Pi32 * (real32) SoundOutput->RunningSampleIndex
-            //            / (real32) SoundOutput->WavePeriod;
-            // real32 SineValue = sinf(t);
+            // BUG: sound skip
+            //  real32 t = 2.0f * Pi32 * (real32)
+            //  SoundOutput->RunningSampleIndex
+            //             / (real32) SoundOutput->WavePeriod;
+            //  real32 SineValue = sinf(t);
 
             int16 SampleValue = (int16) (SineValue * SoundOutput->ToneVolume);
             *SampleOut++      = SampleValue;
@@ -496,8 +434,8 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
         SampleOut                = (int16 *) Region2;
         for (DWORD SampleIndex = 0; SampleIndex < Region2SampleCount;
              ++SampleIndex) {
-            SoundOutput->tSine += 2.0f * Pi32 * 1.0f / (real32) SoundOutput->
-                WavePeriod;
+            SoundOutput->tSine +=
+                2.0f * Pi32 * 1.0f / (real32) SoundOutput->WavePeriod;
             real32 SineValue = sinf(SoundOutput->tSine);
             // real32 t = 2.0f * Pi32 * (real32) SoundOutput->RunningSampleIndex
             //            / (real32) SoundOutput->WavePeriod;
@@ -509,10 +447,7 @@ internal void Win32FillSoundBuffer(win32_sound_output *SoundOutput,
             ++SoundOutput->RunningSampleIndex;
         }
         GlobalSecondaryBuffer->Unlock(
-            Region1,
-            Region1Size,
-            Region2,
-            Region2Size);
+            Region1, Region1Size, Region2, Region2Size);
     }
 }
 
@@ -565,18 +500,17 @@ int CALLBACK WinMain(HINSTANCE Instance,
             SoundOutput.ToneVolume = 1000;
             SoundOutput.WavePeriod =
                 SoundOutput.SamplesPerSecond / SoundOutput.ToneHz;
-            SoundOutput.BytesPerSample      = sizeof(int16) * 2;
+            SoundOutput.BytesPerSample = sizeof(int16) * 2;
             SoundOutput.SecondaryBufferSize =
                 SoundOutput.SamplesPerSecond * SoundOutput.BytesPerSample;
             SoundOutput.LatencySampleCount = SoundOutput.SamplesPerSecond / 15;
             Win32InitDSound(Window,
                             SoundOutput.SamplesPerSecond,
-                            SoundOutput.SecondaryBufferSize
-                );
-            Win32FillSoundBuffer(
-                &SoundOutput,
-                0,
-                SoundOutput.LatencySampleCount * SoundOutput.BytesPerSample);
+                            SoundOutput.SecondaryBufferSize);
+            Win32FillSoundBuffer(&SoundOutput,
+                                 0,
+                                 SoundOutput.LatencySampleCount
+                                     * SoundOutput.BytesPerSample);
             GlobalSecondaryBuffer->Play(0, 0, DSBPLAY_LOOPING);
             // NOTE: (context1) this is usually not alloved by windows
             // unless you asked specifically for it
@@ -616,14 +550,14 @@ int CALLBACK WinMain(HINSTANCE Instance,
                         // NOTE: this controller is plugedin
                         XINPUT_GAMEPAD *Pad = &ControllerState.Gamepad;
                         bool32 Up = (Pad->wButtons & XINPUT_GAMEPAD_DPAD_UP);
-                        bool32 Down = (
-                            Pad->wButtons & XINPUT_GAMEPAD_DPAD_DOWN);
-                        bool32 Left = (
-                            Pad->wButtons & XINPUT_GAMEPAD_DPAD_LEFT);
+                        bool32 Down =
+                            (Pad->wButtons & XINPUT_GAMEPAD_DPAD_DOWN);
+                        bool32 Left =
+                            (Pad->wButtons & XINPUT_GAMEPAD_DPAD_LEFT);
                         bool32 Right =
                             (Pad->wButtons & XINPUT_GAMEPAD_DPAD_RIGHT);
                         bool32 Start = (Pad->wButtons & XINPUT_GAMEPAD_START);
-                        bool32 Back = (Pad->wButtons & XINPUT_GAMEPAD_BACK);
+                        bool32 Back  = (Pad->wButtons & XINPUT_GAMEPAD_BACK);
                         bool32 LeftShoulder =
                             (Pad->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER);
                         bool32 RithtShoulder =
@@ -636,9 +570,10 @@ int CALLBACK WinMain(HINSTANCE Instance,
                         int16 StickX = Pad->sThumbLX;
                         int16 StickY = Pad->sThumbLY;
 
-                        //something with deadzone -> look in xinput librrary what is deadzone
-                        // XOffset += StickX>>12;
-                        // YOffset += StickY>>12;
+                        // something with deadzone -> look in xinput librrary
+                        // what is deadzone
+                        //  XOffset += StickX>>12;
+                        //  YOffset += StickY>>12;
 
                         XOffset += StickX / 4096;
                         YOffset += StickY / 4096;
@@ -662,26 +597,27 @@ int CALLBACK WinMain(HINSTANCE Instance,
                 Vib.wLeftMotorSpeed = 60000;
                 XInputSetState(0, &Vib);
 
-                GameUpdateAndRender();
-                // NOTE: (context2)  and you have to instatianed context in
-                // every loop HDC DeviceContext = GetDC(Window);
-                RenderWeirdGradient(&GlobalBackBuffer, XOffset, YOffset);
+                game_offscreen_buffer Buffer = {};
+                Buffer.Memory                = GlobalBackBuffer.Memory;
+                Buffer.Width                 = GlobalBackBuffer.Width;
+                Buffer.Height                = GlobalBackBuffer.Height;
+                Buffer.Pitch                 = GlobalBackBuffer.Pitch;
+                GameUpdateAndRender(&Buffer, XOffset, YOffset);
 
                 // DirectSound output test
                 DWORD PlayCursor;
                 DWORD WriteCursor;
                 if (SUCCEEDED(GlobalSecondaryBuffer->GetCurrentPosition(
-                    &PlayCursor, &WriteCursor))) {
+                        &PlayCursor, &WriteCursor))) {
                     DWORD BytesToLock = (SoundOutput.RunningSampleIndex
                                          * SoundOutput.BytesPerSample)
                                         % SoundOutput.SecondaryBufferSize;
 
-                    //we want to be a 15 ctinu secundy of a second ahead
-                    DWORD TargetCursor =
-                        (PlayCursor + (
-                             SoundOutput.LatencySampleCount * SoundOutput.
-                             BytesPerSample)) %
-                        SoundOutput.SecondaryBufferSize;
+                    // we want to be a 15 ctinu secundy of a second ahead
+                    DWORD TargetCursor = (PlayCursor
+                                          + (SoundOutput.LatencySampleCount
+                                             * SoundOutput.BytesPerSample))
+                                         % SoundOutput.SecondaryBufferSize;
                     DWORD BytesToWrite;
 
                     if (BytesToLock > TargetCursor) {
@@ -693,9 +629,7 @@ int CALLBACK WinMain(HINSTANCE Instance,
                         BytesToWrite = TargetCursor - BytesToLock;
                     }
                     Win32FillSoundBuffer(
-                        &SoundOutput,
-                        BytesToLock,
-                        BytesToWrite);
+                        &SoundOutput, BytesToLock, BytesToWrite);
                 }
 
                 win32_window_dimension Dimension =
@@ -713,11 +647,11 @@ int CALLBACK WinMain(HINSTANCE Instance,
                 LARGE_INTEGER EndCounter;
                 QueryPerformanceCounter(&EndCounter);
 
-                uint64 CyclesElapsed  = EndCycleCount - LastCycleCount;
+                uint64 CyclesElapsed = EndCycleCount - LastCycleCount;
                 int64  CounterElapsed =
                     EndCounter.QuadPart - LastCounter.QuadPart;
-                int32 MSPerFrame = (int32) (
-                    (1000 * CounterElapsed) / PerfCounterFrequency);
+                int32 MSPerFrame =
+                    (int32) ((1000 * CounterElapsed) / PerfCounterFrequency);
                 int32 FPS  = PerfCounterFrequency / CounterElapsed;
                 int32 MCPF = (int32) (CyclesElapsed / (1000 * 1000));
 #if 0
