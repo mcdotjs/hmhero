@@ -1,3 +1,5 @@
+#include "handmade.cpp"
+
 #include <dsound.h>
 #include <libloaderapi.h>
 #include <math.h>
@@ -8,8 +10,6 @@
 #include <windows.h>
 #include <winerror.h>
 #include <xinput.h>
-
-#include "handmade.cpp"
 
 // NOTE: pixels are always 32-bits wide, little endian 0x xx RR GG BB
 // memory ordered BB GG RR xx
