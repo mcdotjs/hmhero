@@ -6,3 +6,6 @@
 
 ## d3_1 
 > dib - device independent bitmap
+
+
+### if you need more info about cross-platform techniques, watch DAY11

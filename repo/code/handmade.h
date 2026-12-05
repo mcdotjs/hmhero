@@ -29,6 +29,7 @@ struct game_offscreen_buffer {
 };
 
 //needs FOUR things keyboard input, bitmap buffer to output, sound buffer to output
+//NOTE: if you need more info about cross-platform techniques, watch DAY11
 internal void GameUpdateAndRender(game_offscreen_buffer *Buffer,
                                    int                    XOffset,
                                    int                    YOffset);
